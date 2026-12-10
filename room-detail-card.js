@@ -1,4 +1,4 @@
-const ROOM_DETAIL_CARD_VERSION = "1.0.5";
+const ROOM_DETAIL_CARD_VERSION = "1.0.6";
 const EDIT_CARD_DIALOG = "hui-dialog-edit-card";
 
 let cardHelpersPromise;
@@ -57,6 +57,7 @@ class RoomDetailCard extends HTMLElement {
       misc_columns: 3,
       solar_title: "Solar",
       solar_columns: 3,
+      use_native_stack: false,
       show_back_button: true,
       back_path: "",
       back_icon: "mdi:arrow-left",
@@ -95,6 +96,7 @@ class RoomDetailCard extends HTMLElement {
       misc_columns: 3,
       solar_title: "Solar",
       solar_columns: 3,
+      use_native_stack: false,
       show_back_button: true,
       back_path: "",
       back_icon: "mdi:arrow-left",
@@ -720,11 +722,11 @@ class RoomDetailCard extends HTMLElement {
       }
     }
 
-    return {
-      type: "custom:stack-in-card",
-      mode: "vertical",
-      cards,
-    };
+    if (this._config.use_native_stack === true) {
+      return { type: "vertical-stack", cards };
+    }
+
+    return { type: "custom:stack-in-card", mode: "vertical", cards };
   }
 }
 
@@ -821,6 +823,7 @@ class RoomDetailCardEditor extends HTMLElement {
       misc_columns: "Spalten bei Sonstiges",
       solar_title: "Überschrift Solar",
       solar_columns: "Spalten bei Solar",
+      use_native_stack: "Nativer Home-Assistant-Stapel",
       show_back_button: "Floating Zurück-Button anzeigen",
       back_path: "Fester Zurück-Navigationspfad (leer = Browser zurück)",
       back_icon: "Icon des Zurück-Buttons",
@@ -876,6 +879,7 @@ class RoomDetailCardEditor extends HTMLElement {
       { name: "misc_columns", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
       { name: "solar_title", selector: { text: {} } },
       { name: "solar_columns", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
+      { name: "use_native_stack", selector: { boolean: {} } },
       { name: "show_back_button", selector: { boolean: {} } },
       { name: "back_path", selector: { text: {} } },
       { name: "back_icon", selector: { icon: {} } },
@@ -1325,6 +1329,7 @@ class RoomDetailCardEditor extends HTMLElement {
       misc_columns: this._config.misc_columns,
       solar_title: this._config.solar_title,
       solar_columns: this._config.solar_columns,
+      use_native_stack: this._config.use_native_stack === true,
       show_back_button: this._config.show_back_button,
       back_path: this._config.back_path,
       back_icon: this._config.back_icon,
