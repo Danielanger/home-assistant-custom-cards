@@ -1,4 +1,4 @@
-const ROOM_DETAIL_CARD_VERSION = "1.0.7";
+const ROOM_DETAIL_CARD_VERSION = "1.0.8";
 const EDIT_CARD_DIALOG = "hui-dialog-edit-card";
 
 let cardHelpersPromise;
@@ -57,7 +57,7 @@ class RoomDetailCard extends HTMLElement {
       misc_columns: 3,
       solar_title: "Solar",
       solar_columns: 3,
-      use_native_stack: false,
+      use_native_stack: true,
       show_back_button: true,
       back_path: "",
       back_icon: "mdi:arrow-left",
@@ -96,7 +96,7 @@ class RoomDetailCard extends HTMLElement {
       misc_columns: 3,
       solar_title: "Solar",
       solar_columns: 3,
-      use_native_stack: false,
+      use_native_stack: true,
       show_back_button: true,
       back_path: "",
       back_icon: "mdi:arrow-left",
