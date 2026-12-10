@@ -1,4 +1,4 @@
-const ROOM_DETAIL_CARD_VERSION = "1.0.6";
+const ROOM_DETAIL_CARD_VERSION = "1.0.7";
 const EDIT_CARD_DIALOG = "hui-dialog-edit-card";
 
 let cardHelpersPromise;
@@ -252,6 +252,7 @@ class RoomDetailCard extends HTMLElement {
   _renderShell() {
     const showBack = this._config.show_back_button !== false;
     const backIcon = this._config.back_icon || "mdi:arrow-left";
+    const nativeStack = this._config.use_native_stack === true;
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -260,11 +261,23 @@ class RoomDetailCard extends HTMLElement {
           position: relative;
         }
 
-        #content {
+        .room-content {
           display: block;
           width: 100%;
           box-sizing: border-box;
           padding-bottom: 96px;
+        }
+
+        .room-surface {
+          display: block;
+        }
+
+        .room-surface #content {
+          --ha-card-background: transparent;
+          --ha-card-border-width: 0px;
+          --ha-card-box-shadow: none;
+          --ha-card-border-radius: 0px;
+          --vertical-stack-card-gap: 0px;
         }
 
         .back-button {
@@ -323,7 +336,11 @@ class RoomDetailCard extends HTMLElement {
         }
       </style>
 
-      <div id="content"></div>
+      <div class="room-content">
+        ${nativeStack
+          ? '<ha-card class="room-surface"><div id="content"></div></ha-card>'
+          : '<div id="content"></div>'}
+      </div>
 
       <button class="back-button" type="button" aria-label="Zurück">
         <ha-icon icon="${backIcon}"></ha-icon>
