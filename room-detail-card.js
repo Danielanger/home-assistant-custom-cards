@@ -1,4 +1,22 @@
-const ROOM_DETAIL_CARD_VERSION = "1.0.4";
+const ROOM_DETAIL_CARD_VERSION = "1.0.5";
+const EDIT_CARD_DIALOG = "hui-dialog-edit-card";
+
+let cardHelpersPromise;
+
+function loadRoomCardHelpers() {
+  if (!cardHelpersPromise) {
+    if (typeof window.loadCardHelpers !== "function") {
+      throw new Error("Home-Assistant Card Helpers sind nicht verfügbar.");
+    }
+
+    cardHelpersPromise = Promise.resolve(window.loadCardHelpers()).catch((error) => {
+      cardHelpersPromise = undefined;
+      throw error;
+    });
+  }
+
+  return cardHelpersPromise;
+}
 
 const clone = (value) => {
   if (typeof structuredClone === "function") {
@@ -103,6 +121,7 @@ class RoomDetailCard extends HTMLElement {
       this._config.section_order = ["sensors", "lights", "switches", "covers", "climates", "media_players", "misc", "solar"];
     }
 
+    this._generatedCard = undefined;
     this._renderShell();
     this._buildGeneratedCard();
   }
@@ -121,42 +140,51 @@ class RoomDetailCard extends HTMLElement {
   }
 
   connectedCallback() {
-    // Delay the check — HA may not have finished building the DOM hierarchy yet
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        this._updateBackButtonVisibility();
-      });
-    });
-
-    // Listen for HA dialog open/close to hide the button when a dialog is active
-    this._dialogObserver = new MutationObserver(() => {
-      this._updateBackButtonVisibility();
-    });
-
-    // Observe the document body for dialog elements being added/removed
-    this._dialogObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-hidden", "style"] });
-
-    // Also observe inside home-assistant shadow root where HA renders dialogs
-    try {
-      const haRoot = document.querySelector("home-assistant")?.shadowRoot;
-      if (haRoot) {
-        this._haRootObserver = new MutationObserver(() => {
-          this._updateBackButtonVisibility();
-        });
-        this._haRootObserver.observe(haRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-hidden", "style"] });
-      }
-    } catch (_) {}
+    this._observeEditDialog();
   }
 
   disconnectedCallback() {
-    if (this._dialogObserver) {
-      this._dialogObserver.disconnect();
-      this._dialogObserver = null;
+    this._stopObservingEditDialog();
+  }
+
+  _observeEditDialog() {
+    if (this._config.show_back_button === false || this._dialogObserver) return;
+
+    const haRoot = document.querySelector("home-assistant")?.shadowRoot;
+    this._dialogObserver = new MutationObserver((records) => {
+      const dialogChanged = records.some((record) =>
+        [...record.addedNodes, ...record.removedNodes].some(
+          (node) => node.localName === EDIT_CARD_DIALOG || node.querySelector?.(EDIT_CARD_DIALOG)
+        )
+      );
+
+      if (dialogChanged) this._scheduleBackButtonUpdate();
+    });
+
+    const options = { childList: true, subtree: true };
+    this._dialogObserver.observe(document.body, options);
+    if (haRoot) this._dialogObserver.observe(haRoot, options);
+    this._scheduleBackButtonUpdate();
+  }
+
+  _stopObservingEditDialog() {
+    this._dialogObserver?.disconnect();
+    this._dialogObserver = undefined;
+    this._dialogAttributeObserver?.disconnect();
+    this._editDialog = undefined;
+    if (this._backButtonFrame !== undefined) {
+      cancelAnimationFrame(this._backButtonFrame);
+      this._backButtonFrame = undefined;
     }
-    if (this._haRootObserver) {
-      this._haRootObserver.disconnect();
-      this._haRootObserver = null;
-    }
+  }
+
+  _scheduleBackButtonUpdate() {
+    if (this._backButtonFrame !== undefined) return;
+
+    this._backButtonFrame = requestAnimationFrame(() => {
+      this._backButtonFrame = undefined;
+      this._updateBackButtonVisibility();
+    });
   }
 
   _isInEditMode() {
@@ -166,16 +194,21 @@ class RoomDetailCard extends HTMLElement {
     // Method 1: Check inside home-assistant shadow root for the card editor dialog
     try {
       const haRoot = document.querySelector("home-assistant")?.shadowRoot;
-      if (haRoot) {
-        // hui-dialog-edit-card is the specific card editor dialog
-        const editDialog = haRoot.querySelector("hui-dialog-edit-card");
+      const editDialog = haRoot?.querySelector(EDIT_CARD_DIALOG) || document.querySelector(EDIT_CARD_DIALOG);
+      if (editDialog !== this._editDialog) {
+        this._dialogAttributeObserver?.disconnect();
+        this._editDialog = editDialog;
         if (editDialog) {
-          // Check if it's actually visible/open
-          const style = window.getComputedStyle(editDialog);
-          if (style.display !== "none" && style.visibility !== "hidden") {
-            return true;
-          }
+          this._dialogAttributeObserver ??= new MutationObserver(() => this._scheduleBackButtonUpdate());
+          this._dialogAttributeObserver.observe(editDialog, {
+            attributes: true,
+            attributeFilter: ["open", "aria-hidden", "style", "hidden", "class"],
+          });
         }
+      }
+      if (editDialog) {
+        const style = window.getComputedStyle(editDialog);
+        if (style.display !== "none" && style.visibility !== "hidden") return true;
       }
     } catch (_) {}
 
@@ -187,7 +220,7 @@ class RoomDetailCard extends HTMLElement {
         tag === "hui-card-preview" ||
         tag === "hui-card-options" ||
         tag === "hui-card-editor" ||
-        tag === "hui-dialog-edit-card"
+        tag === EDIT_CARD_DIALOG
       ) {
         return true;
       }
@@ -210,10 +243,8 @@ class RoomDetailCard extends HTMLElement {
     const btn = this.shadowRoot?.querySelector(".back-button");
     if (!btn) return;
 
-    const shouldHide = this._isInEditMode();
-    const showBack = this._config.show_back_button !== false;
-
-    btn.style.display = shouldHide || !showBack ? "none" : "flex";
+    const display = this._config.show_back_button === false || this._isInEditMode() ? "none" : "flex";
+    if (btn.style.display !== display) btn.style.display = display;
   }
 
   _renderShell() {
@@ -303,7 +334,12 @@ class RoomDetailCard extends HTMLElement {
 
     // Hide back button if rendered inside editor (may already be connected)
     if (this.isConnected) {
-      this._updateBackButtonVisibility();
+      if (showBack) {
+        this._observeEditDialog();
+        this._scheduleBackButtonUpdate();
+      } else {
+        this._stopObservingEditDialog();
+      }
     }
   }
 
@@ -325,24 +361,22 @@ class RoomDetailCard extends HTMLElement {
     if (!host) return;
 
     try {
-      if (typeof window.loadCardHelpers !== "function") {
-        throw new Error("Home-Assistant Card Helpers sind nicht verfügbar.");
-      }
-
-      const helpers = await window.loadCardHelpers();
+      const helpers = await loadRoomCardHelpers();
       if (token !== this._renderToken) return;
 
       const stackConfig = this._buildStackConfig();
       const card = await helpers.createCardElement(stackConfig);
       if (token !== this._renderToken) return;
 
-      host.replaceChildren(card);
-      this._generatedCard = card;
-
       if (this._hass) {
         card.hass = this._hass;
       }
+
+      this._generatedCard = card;
+      host.replaceChildren(card);
     } catch (error) {
+      if (token !== this._renderToken) return;
+
       console.error("room-detail-card:", error);
       host.innerHTML = `
         <div class="error">
