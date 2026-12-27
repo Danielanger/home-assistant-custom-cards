@@ -1,13 +1,13 @@
 /*
  * Home Status Card for Home Assistant
- * Version 1.0.0
+ * Version 1.0.2
  *
  * Configurable chip-row overview card showing weather, energy, presence,
  * device counts and more — styled as rounded pill chips.
  * Card type: custom:home-status-card
  */
 
-const HOME_STATUS_CARD_VERSION = "1.0.1";
+const HOME_STATUS_CARD_VERSION = "1.0.2";
 
 class HomeStatusCard extends HTMLElement {
   constructor() {
@@ -98,8 +98,17 @@ class HomeStatusCard extends HTMLElement {
       return state ? state.state : "?";
     }
 
+    // Handle addition: (states.a.state|float + states.b.state|float)|round(N)
+    const addMatch = expr.match(/\(\s*states\.([\w.]+)\.state\s*\|\s*float\s*\+\s*states\.([\w.]+)\.state\s*\|\s*float\s*\)\s*\|\s*round\((\d+)\)/);
+    if (addMatch) {
+      const a = parseFloat(this._hass?.states?.[addMatch[1]]?.state || "0");
+      const b = parseFloat(this._hass?.states?.[addMatch[2]]?.state || "0");
+      const decimals = parseInt(addMatch[3], 10);
+      return (a + b).toFixed(decimals);
+    }
+
     // Handle (states.sensor.xyz.state|float)|round(N)
-    const roundMatch = expr.match(/\(?\s*states\.([\w.]+)\.state\s*\|?\s*float\s*\)?\s*\|\s*round\((\d+)\)/);
+    const roundMatch = expr.match(/^\(?\s*states\.([\w.]+)\.state\s*\|?\s*float\s*\)?\s*\|\s*round\((\d+)\)/);
     if (roundMatch) {
       const entityId = roundMatch[1];
       const decimals = parseInt(roundMatch[2], 10);
@@ -109,15 +118,6 @@ class HomeStatusCard extends HTMLElement {
         return Number.isFinite(val) ? val.toFixed(decimals) : state.state;
       }
       return "?";
-    }
-
-    // Handle addition: (states.a.state|float + states.b.state|float)|round(N)
-    const addMatch = expr.match(/\(\s*states\.([\w.]+)\.state\s*\|\s*float\s*\+\s*states\.([\w.]+)\.state\s*\|\s*float\s*\)\s*\|\s*round\((\d+)\)/);
-    if (addMatch) {
-      const a = parseFloat(this._hass?.states?.[addMatch[1]]?.state || "0");
-      const b = parseFloat(this._hass?.states?.[addMatch[2]]?.state || "0");
-      const decimals = parseInt(addMatch[3], 10);
-      return (a + b).toFixed(decimals);
     }
 
     // Handle expand('group') | selectattr('state', 'eq', 'on') | list | count
